@@ -2126,44 +2126,59 @@
 
   // --- Injected CSS for Theme Overrides ---
   function injectThemeOverrideStyles() {
+    const isDarkMode =
+      document.documentElement.classList.contains("dark-theme") ||
+      document.body?.classList.contains("dark-theme") ||
+      document.documentElement.classList.contains("dark") ||
+      document.documentElement.getAttribute("data-theme") === "dark" ||
+      window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+
+    const surfaceBg = isDarkMode ? "#1e1f24" : "#fff";
+    const textColor = isDarkMode ? "#e8eaed" : "#333";
+    const borderColor = isDarkMode ? "#34363e" : "#ddd";
+    const scrollTrack = isDarkMode ? "#2a2c34" : "#f1f1f1";
+    const scrollThumb = isDarkMode ? "#525560" : "#c1c1c1";
+
     const styleElement = document.createElement("style");
     styleElement.id = "ai-chat-exporter-theme-overrides";
     styleElement.textContent = `
-      /* Always ensure the outline container and its children have a light theme */
+      /* Match the outline container and its children to the active light/dark theme */
+      #${EXPORT_CONTAINER_ID},
       #${OUTLINE_CONTAINER_ID} {
-        background-color: #fff !important;
-        color: #333 !important;
+        background-color: ${surfaceBg} !important;
+        color: ${textColor} !important;
+        border-color: ${borderColor} !important;
       }
 
-      /* Force the search input to have a light background and text color */
+      /* Style the search input to match the active theme */
       #${OUTLINE_CONTAINER_ID} #outline-search-input {
-        background-color: #fff !important;
-        color: #333 !important;
-        border: 1px solid #ddd !important;
+        background-color: ${surfaceBg} !important;
+        color: ${textColor} !important;
+        border: 1px solid ${borderColor} !important;
       }
 
       /* --- Special rule for Gemini's search box on dark theme --- */
       /* Gemini's dark theme selector is very specific, so we need to match or exceed it. */
       .dark-theme #${OUTLINE_CONTAINER_ID} #outline-search-input {
-        background-color: #fff !important;
-        color: #333 !important;
+        background-color: ${surfaceBg} !important;
+        color: ${textColor} !important;
+        border-color: ${borderColor} !important;
       }
 
-      /* Force scrollbar to be light for all browsers */
-      /* For WebKit (Chrome, Safari, Gemini, ChatGPT) */
+      /* Theme-matched scrollbar for WebKit (Chrome, Safari, Gemini, ChatGPT) */
       #${OUTLINE_CONTAINER_ID} ::-webkit-scrollbar {
         width: 8px;
-        background-color: #f1f1f1; /* Light track color */
+        background-color: ${scrollTrack};
       }
 
       #${OUTLINE_CONTAINER_ID} ::-webkit-scrollbar-thumb {
-        background-color: #c1c1c1; /* Light thumb color */
+        background-color: ${scrollThumb};
         border-radius: 4px;
       }
 
       /* For Firefox */
       #${OUTLINE_CONTAINER_ID} {
-        scrollbar-color: #c1c1c1 #f1f1f1 !important; /* Light thumb and track */
+        scrollbar-color: ${scrollThumb} ${scrollTrack} !important;
         scrollbar-width: thin !important;
       }
     `;
@@ -2178,9 +2193,38 @@
      */
     alertTimeoutId: null,
     _outlineIsCollapsed: false, // State for the outline collapse
+    _overlayVisible: false, // Hidden by default until toggled with shortcut
     _lastProcessedChatUrl: null, // Track the last processed chat URL for Gemini
     _initialListenersAttached: false, // Track if the URL change handlers are initialized
     autoScrollEnabled: GM_getValue("gm_auto_scroll_enabled", true),
+
+    /**
+     * Shows or hides the exporter and outline overlay containers.
+     * @param {boolean} visible
+     */
+    setOverlayVisible(visible) {
+      UIManager._overlayVisible = Boolean(visible);
+      const exportContainer = document.querySelector(`#${EXPORT_CONTAINER_ID}`);
+      const outlineContainer = document.querySelector(`#${OUTLINE_CONTAINER_ID}`);
+
+      if (!UIManager._overlayVisible) {
+        if (exportContainer) exportContainer.style.display = "none";
+        if (outlineContainer) outlineContainer.style.display = "none";
+        return;
+      }
+
+      if (!exportContainer) {
+        UIManager.addExportControls();
+      } else {
+        exportContainer.style.display = "flex";
+      }
+
+      if (!outlineContainer) {
+        UIManager.addOutlineControls();
+      } else {
+        UIManager.generateOutlineContent();
+      }
+    },
 
     /**
      * Adds the export buttons and auto-scroll status to the current page.
@@ -2194,6 +2238,7 @@
       container.id = EXPORT_CONTAINER_ID;
       Utils.applyStyles(container, {
         ...COMMON_CONTROL_PROPS,
+        display: UIManager._overlayVisible ? "flex" : "none",
         backgroundColor: "#ffffff",
         padding: "6px 10px",
         border: "1px solid #ddd",
@@ -2327,6 +2372,11 @@
         `#${OUTLINE_CONTAINER_ID}`
       );
       if (!outlineContainer) return;
+
+      if (!UIManager._overlayVisible) {
+        outlineContainer.style.display = "none";
+        return;
+      }
 
       // Extract fresh chat data
       let freshChatData = null;
@@ -3064,7 +3114,9 @@
      * and to regenerate the outline on DOM changes.
      */
     initObserver() {
-      const observer = new MutationObserver((mutations) => {
+      const observer = new MutationObserver(() => {
+        if (!UIManager._overlayVisible) return;
+
         // Only re-add export controls if they are missing
         if (!document.querySelector(`#${EXPORT_CONTAINER_ID}`)) {
           UIManager.addExportControls();
@@ -3170,6 +3222,12 @@
           e.target.isContentEditable;
 
         if (isInput) return;
+
+        // Alt + E -> Toggle Exporter Overlay
+        if (e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyE") {
+          e.preventDefault();
+          UIManager.setOverlayVisible(!UIManager._overlayVisible);
+        }
 
         // Alt + M -> Export Markdown
         if (e.altKey && e.code === "KeyM") {
