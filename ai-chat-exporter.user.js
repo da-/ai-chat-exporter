@@ -2126,44 +2126,59 @@
 
   // --- Injected CSS for Theme Overrides ---
   function injectThemeOverrideStyles() {
+    const isDarkMode =
+      document.documentElement.classList.contains("dark-theme") ||
+      document.body?.classList.contains("dark-theme") ||
+      document.documentElement.classList.contains("dark") ||
+      document.documentElement.getAttribute("data-theme") === "dark" ||
+      window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+
+    const surfaceBg = isDarkMode ? "#1e1f24" : "#fff";
+    const textColor = isDarkMode ? "#e8eaed" : "#333";
+    const borderColor = isDarkMode ? "#34363e" : "#ddd";
+    const scrollTrack = isDarkMode ? "#2a2c34" : "#f1f1f1";
+    const scrollThumb = isDarkMode ? "#525560" : "#c1c1c1";
+
     const styleElement = document.createElement("style");
     styleElement.id = "ai-chat-exporter-theme-overrides";
     styleElement.textContent = `
-      /* Always ensure the outline container and its children have a light theme */
+      /* Match the outline container and its children to the active light/dark theme */
+      #${EXPORT_CONTAINER_ID},
       #${OUTLINE_CONTAINER_ID} {
-        background-color: #fff !important;
-        color: #333 !important;
+        background-color: ${surfaceBg} !important;
+        color: ${textColor} !important;
+        border-color: ${borderColor} !important;
       }
 
-      /* Force the search input to have a light background and text color */
+      /* Style the search input to match the active theme */
       #${OUTLINE_CONTAINER_ID} #outline-search-input {
-        background-color: #fff !important;
-        color: #333 !important;
-        border: 1px solid #ddd !important;
+        background-color: ${surfaceBg} !important;
+        color: ${textColor} !important;
+        border: 1px solid ${borderColor} !important;
       }
 
       /* --- Special rule for Gemini's search box on dark theme --- */
       /* Gemini's dark theme selector is very specific, so we need to match or exceed it. */
       .dark-theme #${OUTLINE_CONTAINER_ID} #outline-search-input {
-        background-color: #fff !important;
-        color: #333 !important;
+        background-color: ${surfaceBg} !important;
+        color: ${textColor} !important;
+        border-color: ${borderColor} !important;
       }
 
-      /* Force scrollbar to be light for all browsers */
-      /* For WebKit (Chrome, Safari, Gemini, ChatGPT) */
+      /* Theme-matched scrollbar for WebKit (Chrome, Safari, Gemini, ChatGPT) */
       #${OUTLINE_CONTAINER_ID} ::-webkit-scrollbar {
         width: 8px;
-        background-color: #f1f1f1; /* Light track color */
+        background-color: ${scrollTrack};
       }
 
       #${OUTLINE_CONTAINER_ID} ::-webkit-scrollbar-thumb {
-        background-color: #c1c1c1; /* Light thumb color */
+        background-color: ${scrollThumb};
         border-radius: 4px;
       }
 
       /* For Firefox */
       #${OUTLINE_CONTAINER_ID} {
-        scrollbar-color: #c1c1c1 #f1f1f1 !important; /* Light thumb and track */
+        scrollbar-color: ${scrollThumb} ${scrollTrack} !important;
         scrollbar-width: thin !important;
       }
     `;
