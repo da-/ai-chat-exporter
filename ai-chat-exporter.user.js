@@ -2193,9 +2193,38 @@
      */
     alertTimeoutId: null,
     _outlineIsCollapsed: false, // State for the outline collapse
+    _overlayVisible: false, // Hidden by default until toggled with shortcut
     _lastProcessedChatUrl: null, // Track the last processed chat URL for Gemini
     _initialListenersAttached: false, // Track if the URL change handlers are initialized
     autoScrollEnabled: GM_getValue("gm_auto_scroll_enabled", true),
+
+    /**
+     * Shows or hides the exporter and outline overlay containers.
+     * @param {boolean} visible
+     */
+    setOverlayVisible(visible) {
+      UIManager._overlayVisible = Boolean(visible);
+      const exportContainer = document.querySelector(`#${EXPORT_CONTAINER_ID}`);
+      const outlineContainer = document.querySelector(`#${OUTLINE_CONTAINER_ID}`);
+
+      if (!UIManager._overlayVisible) {
+        if (exportContainer) exportContainer.style.display = "none";
+        if (outlineContainer) outlineContainer.style.display = "none";
+        return;
+      }
+
+      if (!exportContainer) {
+        UIManager.addExportControls();
+      } else {
+        exportContainer.style.display = "flex";
+      }
+
+      if (!outlineContainer) {
+        UIManager.addOutlineControls();
+      } else {
+        UIManager.generateOutlineContent();
+      }
+    },
 
     /**
      * Adds the export buttons and auto-scroll status to the current page.
@@ -2209,6 +2238,7 @@
       container.id = EXPORT_CONTAINER_ID;
       Utils.applyStyles(container, {
         ...COMMON_CONTROL_PROPS,
+        display: UIManager._overlayVisible ? "flex" : "none",
         backgroundColor: "#ffffff",
         padding: "6px 10px",
         border: "1px solid #ddd",
@@ -2342,6 +2372,11 @@
         `#${OUTLINE_CONTAINER_ID}`
       );
       if (!outlineContainer) return;
+
+      if (!UIManager._overlayVisible) {
+        outlineContainer.style.display = "none";
+        return;
+      }
 
       // Extract fresh chat data
       let freshChatData = null;
@@ -3079,7 +3114,9 @@
      * and to regenerate the outline on DOM changes.
      */
     initObserver() {
-      const observer = new MutationObserver((mutations) => {
+      const observer = new MutationObserver(() => {
+        if (!UIManager._overlayVisible) return;
+
         // Only re-add export controls if they are missing
         if (!document.querySelector(`#${EXPORT_CONTAINER_ID}`)) {
           UIManager.addExportControls();
@@ -3185,6 +3222,12 @@
           e.target.isContentEditable;
 
         if (isInput) return;
+
+        // Alt + E -> Toggle Exporter Overlay
+        if (e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === "KeyE") {
+          e.preventDefault();
+          UIManager.setOverlayVisible(!UIManager._overlayVisible);
+        }
 
         // Alt + M -> Export Markdown
         if (e.altKey && e.code === "KeyM") {
